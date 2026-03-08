@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Anugraha Borewells Digital Invoice</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        /* Reset margins to fix the "Huge Gap" at the top */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { background: #555; font-family: 'Times New Roman', serif; padding: 20px; }
+        
+        /* The main container for the PDF */
+        #invoice-page {
+            width: 210mm;
+            min-height: 297mm;
+            background: white;
+            margin: 0 auto;
+            padding: 10mm 15mm;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* Fixed Header height - No more gap */
+        .header-photo {
+            width: 100%;
+            height: 160px;
+            margin-bottom: 5px;
+        }
+        
+        .header-photo img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            object-position: center top;
+            display: block;
+        }
+
+        .info-grid { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .editable { border-bottom: 1px dotted #000; outline: none; display: inline-block; min-width: 100px; padding: 0 5px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-bottom: 5px; table-layout: fixed; }
+        th, td { border: 1px solid #000; padding: 5px; font-size: 13px; word-wrap: break-word; }
+        th { background: #f0f0f0; }
+        
+        input { width: 100%; border: none; font-size: 13px; outline: none; background: transparent; }
+
+        .section-bar { 
+            text-align: center; 
+            font-weight: bold; 
+            border: 1px solid #000; 
+            padding: 3px; 
+            background: #eee;
+            margin: 5px 0;
+        }
+
+        .total-container {
+            text-align: right;
+            margin-top: 10px;
+        }
+        .total-box {
+            display: inline-block;
+            border: 2px solid #000;
+            padding: 8px 15px;
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        /* Forces footer items to show up */
+        .footer-content { margin-top: 15px; }
+        .rupees-line { border-bottom: 1px solid #000; padding-bottom: 3px; margin-bottom: 25px; font-weight: bold; }
+        
+        .signature-row { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: flex-end;
+            margin-top: 20px;
+        }
+
+        /* Floating buttons for mobile use */
+        .controls { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 5px; z-index: 1000; }
+        button { padding: 10px; border-radius: 5px; border: none; color: white; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .btn-dl { background: #e53935; }
+        .btn-add { background: #43a047; }
+        .btn-add-range { background: #1976d2; margin-top: 5px; }
+        .btn-remove-range { background: #d32f2f; color: white; border: none; padding: 2px 6px; cursor: pointer; font-size: 10px; }
+        .print-hide { display: none; }
+
+        @media print { 
+            .controls { display: none; } 
+            .btn-remove-range,
+            .print-hide { 
+                display: none !important;
+                visibility: hidden !important;
+                position: absolute !important;
+                left: -9999px !important;
+                width: 0 !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                font-size: 0 !important;
+                line-height: 0 !important;
+                overflow: hidden !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <button class="btn-dl" onclick="generatePDF()">DOWNLOAD PDF</button>
+        <button class="btn-add" onclick="addSalesRow()">+ ADD SALES ITEM</button>
+        <button class="btn-add-range" onclick="openAddRangeDialog()">+ ADD DRILLING RANGE</button>
+    </div>
+
+    <div id="invoice-page">
+        <div class="header-photo">
+            <img src="bill_header.png" alt="Anugraha Borewell Header">
+        </div>
+
+        <div class="info-grid">
+            <div style="width: 60%;">
+                To, <span class="editable" contenteditable="true" style="width: 80%;"></span>
+            </div>
+            <div style="text-align: right;">
+                <h2 style="color: #b71c1c; margin: 0; font-size: 24px;">INVOICE</h2>
+                No: <span class="editable" contenteditable="true"></span><br>
+                Date: <span class="editable" contenteditable="true"></span>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 30px;">Sl</th>
+                    <th>Particulars</th>
+                    <th style="width: 60px;">Rate</th>
+                    <th style="width: 60px;">Feet</th>
+                    <th style="width: 80px;">Rs.</th>
+                    <th style="width: 100px;">Amount</th>
+                </tr>
+            </thead>
+            <tbody id="drill-body"></tbody>
+            <tbody id="fixed-body">
+                <tr><td>10</td><td>WATER INJECTION CHARGES</td><td><input type="number" class="misc-rate" value="0"></td><td><input type="number" class="misc-feet" value="0"></td><td><input type="number" class="val misc-total" readonly value="0"></td><td rowspan="4" id="sub-top" style="text-align: right; font-weight: bold;">0</td></tr>
+                <tr><td>11</td><td>TRANSPORTATION CHARGES</td><td><input type="number" class="misc-rate" value="0"></td><td><input type="number" class="misc-feet" value="0"></td><td><input type="number" class="val misc-total" readonly value="0"></td></tr>
+                <tr><td>12</td><td>LABOUR CHARGES</td><td><input type="number" class="misc-rate" value="0"></td><td><input type="number" class="misc-feet" value="0"></td><td><input type="number" class="val misc-total" readonly value="0"></td></tr>
+                <tr><td>13</td><td>WELDING CHARGES</td><td><input type="number" class="misc-rate" value="0"></td><td><input type="number" class="misc-feet" value="0"></td><td><input type="number" class="val misc-total" readonly value="0"></td></tr>
+            </tbody>
+        </table>
+
+        <div class="section-bar">SECOND SALES</div>
+        <table id="sales-table">
+            <thead>
+                <tr>
+                    <th style="width: 30px;">Sl</th>
+                    <th>Item Name</th>
+                    <th style="width: 60px;">Rate</th>
+                    <th style="width: 60px;">Depth</th>
+                    <th style="width: 80px;">Rs.</th>
+                    <th style="width: 100px;">Total</th>
+                </tr>
+            </thead>
+            <tbody id="sales-body"></tbody>
+        </table>
+
+        <div class="total-container">
+            <div class="total-box">
+                GRAND TOTAL: ₹ <span id="grand-total-val">0.00</span>
+            </div>
+        </div>
+
+        <div class="footer-content">
+            <div class="rupees-line">
+                RUPEES (In words): <span id="words-text">Zero Only</span>
+            </div>
+
+            <div class="signature-row">
+                <span style="font-size: 11px;">E. & O.E.</span>
+                <div style="text-align: center; min-width: 250px;">
+                    <p style="font-weight: bold; font-size: 14px;">For ANUGRAHA BOREWELL</p>
+                    <br><br><br>
+                    <p style="border-top: 1px solid #000; padding-top: 5px;">Authorised Signatory</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ranges = ["0-150", "150-250", "250-350", "350-450", "450-500", "500-600", "600-700", "700-800", "800-902"];
+        const dBody = document.getElementById('drill-body');
+        let customRangeCount = 0;
+        
+        ranges.forEach((r, i) => {
+            dBody.innerHTML += `<tr>
+                <td>${i+1}</td>
+                <td>Drilling Charges ${r} Feet</td>
+                <td><input type="number" class="d-rate" value="0"></td>
+                <td><input type="number" class="d-feet" value="0"></td>
+                <td><input type="number" class="d-total val" readonly value="0"></td>
+                ${i===0 ? '<td rowspan="900" id="sub-drill" style="text-align: right; font-weight: bold;">0</td>' : ''}
+            </tr>`;
+        });
+
+        // Add custom drilling range
+        function addDrillingRange() {
+            customRangeCount++;
+            const sIdx = ranges.length + customRangeCount;
+            const fromFeet = document.getElementById('fromFeet').value;
+            const toFeet = document.getElementById('toFeet').value;
+            
+            if (!fromFeet || !toFeet) {
+                alert('Please enter both From and To feet values');
+                return;
+            }
+            
+            const rangeStr = `${fromFeet}-${toFeet}`;
+            dBody.innerHTML += `<tr>
+                <td>${sIdx}</td>
+                <td>Drilling Charges ${rangeStr} Feet <button class="btn-remove-range print-hide" onclick="this.closest('tr').remove(); recalculateTotal();">Remove</button></td>
+                <td><input type="number" class="d-rate" value="0"></td>
+                <td><input type="number" class="d-feet" value="0"></td>
+                <td><input type="number" class="d-total val" readonly value="0"></td>
+            </tr>`;
+            
+            document.querySelectorAll('#drill-body tr').slice(-1)[0].querySelectorAll('input').forEach(inp => {
+                inp.addEventListener('input', calculateTotals);
+            });
+            
+            document.getElementById('fromFeet').value = '';
+            document.getElementById('toFeet').value = '';
+            closeAddRangeDialog();
+            calculateTotals();
+        }
+
+        // Dialog for adding custom range
+        function openAddRangeDialog() {
+            const html = `
+                <div style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border: 2px solid #000; padding: 20px; border-radius: 8px; z-index: 2000; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+                    <h3 style="margin: 0 0 15px 0;">Add Custom Drilling Range</h3>
+                    <label>From Feet: <input type="number" id="fromFeet" placeholder="e.g., 900" style="padding: 5px; margin-bottom: 10px; width: 100%; border: 1px solid #ccc;"></label>
+                    <label>To Feet: <input type="number" id="toFeet" placeholder="e.g., 1000" style="padding: 5px; margin-bottom: 15px; width: 100%; border: 1px solid #ccc;"></label>
+                    <div style="display: flex; gap: 10px;">
+                        <button onclick="addDrillingRange()" style="flex: 1; padding: 10px; background: #43a047; color: white; border: none; border-radius: 4px; cursor: pointer;">Add Range</button>
+                        <button onclick="closeAddRangeDialog()" style="flex: 1; padding: 10px; background: #ccc; border: none; border-radius: 4px; cursor: pointer;">Cancel</button>
+                    </div>
+                </div>
+                <div id="dialog-overlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1999;" onclick="closeAddRangeDialog();"></div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', html);
+            document.getElementById('fromFeet').focus();
+        }
+
+        function closeAddRangeDialog() {
+            const dialog = document.querySelector('[style*="position: fixed"][style*="top: 50%"]');
+            const overlay = document.getElementById('dialog-overlay');
+            if (dialog) dialog.remove();
+            if (overlay) overlay.remove();
+        }
+
+        function addSalesRow() {
+            const sb = document.getElementById('sales-body');
+            const rowCount = sb.rows.length + 1;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${rowCount}</td>
+                <td><input type="text" placeholder="Enter Item"></td>
+                <td><input type="number" class="s-rate" value="0"></td>
+                <td><input type="number" class="s-depth" value="0"></td>
+                <td><input type="number" class="s-total val" readonly value="0"></td>
+                ${rowCount === 1 ? '<td rowspan="99" id="sub-sales" style="text-align: right; font-weight: bold;">0</td>' : ''}
+            `;
+            sb.appendChild(tr);
+        }
+        addSalesRow(); // Default row
+
+        // Calculation Logic
+        function numberToWords(num) {
+            if (num === 0) return 'Zero';
+            
+            const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+            const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+            const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+            const scales = ['', 'Thousand', 'Lakh', 'Crore'];
+            
+            function convertHundreds(n) {
+                let result = '';
+                if (n >= 100) {
+                    result += ones[Math.floor(n / 100)] + ' Hundred ';
+                    n %= 100;
+                }
+                if (n >= 20) {
+                    result += tens[Math.floor(n / 10)] + ' ';
+                    if (n % 10 > 0) result += ones[n % 10] + ' ';
+                } else if (n >= 10) {
+                    result += teens[n - 10] + ' ';
+                } else if (n > 0) {
+                    result += ones[n] + ' ';
+                }
+                return result.trim();
+            }
+
+            let scaleIndex = 0;
+            let result = [];
+            
+            while (num > 0 && scaleIndex < scales.length) {
+                let divisor = scaleIndex === 0 ? 1000 : scaleIndex === 1 ? 100 : 100;
+                let chunk;
+                
+                if (scaleIndex === 0) {
+                    chunk = num % 1000;
+                    num = Math.floor(num / 1000);
+                } else {
+                    chunk = num % 100;
+                    num = Math.floor(num / 100);
+                }
+                
+                if (chunk !== 0) {
+                    let chunkWords = scaleIndex === 0 ? convertHundreds(chunk) : convertHundreds(chunk);
+                    if (scales[scaleIndex]) {
+                        result.unshift(chunkWords + ' ' + scales[scaleIndex]);
+                    } else {
+                        result.unshift(chunkWords);
+                    }
+                }
+                scaleIndex++;
+            }
+            
+            return result.join(' ').replace(/\s+/g, ' ').trim();
+        }
+
+        function calculateTotals() {
+            // Drilling Math
+            document.querySelectorAll('#drill-body tr').forEach(tr => {
+                const r = tr.querySelector('.d-rate')?.value || 0;
+                const f = tr.querySelector('.d-feet')?.value || 0;
+                if(tr.querySelector('.d-total')) {
+                    const amount = r * f;
+                    tr.querySelector('.d-total').value = amount || 0;
+                }
+            });
+
+            // Misc Items Math (10-13)
+            document.querySelectorAll('#fixed-body tr').forEach(tr => {
+                const rateInput = tr.querySelector('.misc-rate');
+                const feetInput = tr.querySelector('.misc-feet');
+                const totalInput = tr.querySelector('.misc-total');
+                
+                if (rateInput && feetInput && totalInput) {
+                    const r = parseFloat(rateInput.value) || 0;
+                    const f = parseFloat(feetInput.value) || 0;
+                    
+                    let amount = 0;
+                    if (r > 0 && f > 0) {
+                        amount = r * f;
+                    } else if (r > 0 && f === 0) {
+                        amount = r;
+                    }
+                    totalInput.value = amount || 0;
+                }
+            });
+
+            // Sales Math
+            document.querySelectorAll('#sales-body tr').forEach(tr => {
+                const r = tr.querySelector('.s-rate')?.value || 0;
+                const d = tr.querySelector('.s-depth')?.value || 0;
+                if(tr.querySelector('.s-total')) tr.querySelector('.s-total').value = r * d;
+            });
+
+            // Summary Totals
+            let drillSub = 0;
+            document.querySelectorAll('.d-total').forEach(el => drillSub += parseFloat(el.value || 0));
+            if(document.getElementById('sub-drill')) document.getElementById('sub-drill').innerText = drillSub.toLocaleString('en-IN');
+
+            let topSub = drillSub;
+            document.querySelectorAll('#fixed-body .val').forEach(el => topSub += parseFloat(el.value || 0));
+            if(document.getElementById('sub-top')) document.getElementById('sub-top').innerText = topSub.toLocaleString('en-IN');
+
+            let salesSub = 0;
+            document.querySelectorAll('.s-total').forEach(el => salesSub += parseFloat(el.value || 0));
+            if(document.getElementById('sub-sales')) document.getElementById('sub-sales').innerText = salesSub.toLocaleString('en-IN');
+
+            const grand = topSub + salesSub;
+            document.getElementById('grand-total-val').innerText = grand.toLocaleString('en-IN');
+            document.getElementById('words-text').innerText = "Rupees " + numberToWords(Math.round(grand)) + " Only";
+        }
+
+        function recalculateTotal() {
+            calculateTotals();
+        }
+
+        document.addEventListener('input', calculateTotals);
+
+        function generatePDF() {
+            const element = document.getElementById('invoice-page');
+            const opt = {
+                margin: 0,
+                filename: 'Anugraha_Borewell_Bill.pdf',
+                image: { type: 'jpeg', quality: 1, compression: 'NONE' },
+                html2canvas: { 
+                    scale: 4, 
+                    useCORS: true, 
+                    scrollY: 0, 
+                    windowWidth: document.documentElement.offsetWidth,
+                    logging: false,
+                    pixelRatio: window.devicePixelRatio || 1
+                },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            html2pdf().from(element).set(opt).save();
+        }
+    </script>
+</body>
+</html>
